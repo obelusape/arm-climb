@@ -3745,7 +3745,7 @@ function vrStep(dt,frame){
     if(aim)hands[i].m.quaternion.setFromAxisAngle(UP,yaw).multiply(new THREE.Quaternion().copy(aim.transform.orientation));
     const btn=(src.gamepad&&src.gamepad.buttons)||[];
     // hold A (right hand) or X (left hand) to raise the middle finger
-    hands[i].grip=!!(btn[1]&&btn[1].value>.5);hands[i].pad=src.gamepad;hands[i].flip=!!(btn[4]&&btn[4].pressed);
+    hands[i].grip=!!(btn[1]&&btn[1].value>.5);hands[i].pad=src.gamepad;hands[i].trig=!!(btn[0]&&btn[0].value>.5);hands[i].flip=!!(btn[4]&&btn[4].pressed);
     if(hands[i].flip)bend(hands[i],1,1,1,0);
     else bend(hands[i],btn[0]?btn[0].value:0,btn[1]?btn[1].value:0,[3,4,5].some(n=>btn[n]&&btn[n].touched)?1:0);
     if(i===0)miniHeld=!!(btn[5]&&btn[5].pressed);                    // hold Y for the hand mirror
@@ -6044,7 +6044,7 @@ const folk=(()=>{
     if(a.state==='gone')return;
     if(a.state!=='dead')tellHurt(a,'p',[at,dir.x,dir.y,dir.z]);
     const where=a.pts[at].clone(),flat=V(dir.x,0,dir.z).normalize(),dead=a.state==='dead';
-    a.hits++;if(!dead)a.hp=Math.max(0,a.hp-25);a.asleep=false;a.still=0;
+    a.hits++;if(!dead)a.hp=Math.max(0,a.hp-(a.player?5:25));a.asleep=false;a.still=0;
     spray(where,dead?8:18,1.3,flat.clone().multiplyScalar(1.5));soak(a,.14);splat(V(where.x+flat.x*.3,0,where.z+flat.z*.3),rnd(.1,.2));thud();squelch(false);
     if(dead){a.pts.forEach((p,i)=>a.old[i].copy(p).addScaledVector(flat,-(i===at?.03:.008)));return}
     if(a.hp<=0){
@@ -6345,7 +6345,7 @@ const folk=(()=>{
       if(!k.m.visible){f.has=false;return}
       const rel=k.m.position.clone().sub(playerHead),move=rel.clone().sub(f.was),speed=f.has&&move.length()<.7?move.length()/dt:0; // measured from your head, so running past is not a punch
       f.was.copy(rel);f.has=true;
-      if(speed<1.8||f.cool>0||(form==='hollow'?!k.grip:k.grip)||track[i].hold||track[i].grab)return;
+      if(speed<1.8||f.cool>0||!(k.grip&&k.trig)||track[i].hold||track[i].grab)return;
       for(const a of apes){
         if(a.state==='gone'||a.self||!a.player!==(area==='sand'))continue;
         const at=[HD,HIP,SH[0],SH[1]].find(n=>!(n===HD&&a.headOff)&&a.pts[n].distanceTo(k.m.position)<.34);
@@ -6434,7 +6434,7 @@ const folk=(()=>{
     const p=k.m.position.clone(),v=h.has?p.clone().sub(h.was).divideScalar(dt):V(),jumped=h.has&&p.distanceTo(h.was)>.7,from=h.has&&!jumped?h.was.clone():p.clone();
     h.was.copy(p);h.has=true;
     if(!jumped)h.swing.lerp(v,v.lengthSq()>h.swing.lengthSq()?.6:.18);
-    const grip=!!k.grip,pressed=grip&&!h.grip;h.grip=grip;
+    const grip=!!k.grip&&!k.trig,pressed=grip&&!h.grip;h.grip=grip; // grip alone grabs; with the trigger too it is a fist
     if(!grip){
       if(h.hold){if(h.hold.holder&&h.hold.holder.k===k){drop(h.hold,h.swing);h.cool=.5}h.hold=null}
       h.grab=null;for(const a of apes){for(const r of a.arms)if(r.held===k)r.held=null;
@@ -6980,7 +6980,7 @@ const folk=(()=>{
         crush(preyNear(a=>ahead(a,2)));
       }
     }else if(form==='still'){ // hold on with both hands until it gives
-      const a=hands.every(k=>k.grip)?preyNear(a=>[l,r].every(m=>a.pts.some(p=>p.distanceTo(m.position)<.55))?0:null):null;
+      const a=hands.every(k=>k.grip&&!k.trig)?preyNear(a=>[l,r].every(m=>a.pts.some(p=>p.distanceTo(m.position)<.55))?0:null):null;
       if(a&&a===gripped){grippedFor+=dt;for(const k of hands)buzz(k.pad,.25+grippedFor*.7,40);if(grippedFor>.8){wring(a);gripped=null;grippedFor=0}}
       else{gripped=a;grippedFor=0}
     }
