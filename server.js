@@ -38,7 +38,7 @@ http.createServer((req,res)=>{
 }).listen(process.env.PORT||3000,()=>console.log('Game running'));
 setInterval(()=>{
   const now=Date.now();
-  for(const[id,p]of players)if(now-p.seen>8000){if(p.stream)p.stream.end();players.delete(id);dirty=true}
+  for(const[id,p]of players)if(now-p.seen>(p.stream?30000:8000)){ /* a busy headset can go quiet for a while */if(p.stream)p.stream.end();players.delete(id);dirty=true}
   if(!dirty&&now-beat<2000)return;
   dirty=false;beat=now;
   const msg=`data: ${JSON.stringify([...players.values()].filter(p=>p.stream).map(p=>[p.peer,p.presence]))}\n\n`;

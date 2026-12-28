@@ -581,7 +581,7 @@ slab(7.3,.8,34.1,.3,.34,.5,DARK);lit(deco(7.14,.86,34.1,.02,.22,.4,0x7dffb0),0x1
   ring(0,cz,3.2,.25);shape(new THREE.CylinderGeometry(2.95,2.95,.008,64),0x8b8d8c,0,.009,cz);
   for(const x of[-5,5])stripe(x,cz,.12,17);
   // the pedestal that holds the way back, against the back wall
-  slab(-1.8,0,cz-9.7,.9,.18,.9,DARK);slab(-1.8,.18,cz-9.7,.55,.62,.55,STEEL);slab(-1.8,.8,cz-9.7,.7,.12,.7,LIGHT);
+  
 }
 
 const hands=[0,1].map(()=>{
@@ -1417,7 +1417,7 @@ let buttonDown=false,buttonClicked=0,travelledAt=0;
 const beButton=officeButton.clone();beButton.material=officeButton.material.clone();beButton.position.z=1.7;scene.add(beButton);
 let beMonster=false,beDown=false,beClicked=0,ownForm=null;
 const homeButton=new THREE.Mesh(new THREE.CylinderGeometry(.18,.2,.1,24),new THREE.MeshBasicMaterial({color:0xff3b4e}));
-homeButton.position.set(-1.8,.49,71.12);homeButton.rotation.x=Math.PI/2;scene.add(homeButton);
+homeButton.position.set(-1.8,-100,71.12);homeButton.rotation.x=Math.PI/2; /* the old small button is put away */
 homeButton.add(new THREE.LineSegments(new THREE.EdgesGeometry(homeButton.geometry,35),ink));
 let homeDown=false,homeClicked=0;
 // Put your head at (x, z), looking along the given heading (0 is north, toward -z)
@@ -1534,8 +1534,7 @@ const greeters=(()=>{
     for(const[parts,color]of[[body,0x3f8a00],[letters,0x9dff2a]])parent.add(new THREE.Mesh(THREE.BufferGeometryUtils.mergeBufferGeometries(parts),new THREE.MeshBasicMaterial({color,fog:false})));
     list.push({X,Z,n,turn,parent,chest,face,arms:limbsOf,embers,button,down:false,clicked:0});
   }
-  for(const X of[-9,9])stand(X,86.5,scene);
-  stand(-6,71.05,scene,-1); // and one at the very back of the voting room, which both monster modes share
+    stand(-6,71.05,scene,-1); // and one at the very back of the voting room, which both monster modes share
   // a twelve second idle: breathes and looks about, scratches its head, then waves
   const REST=side=>[V(side*.36,1.1,-.02),V(side*.3,.95,-.13),[-1.25,0,0]];
   function update(){
@@ -1892,7 +1891,7 @@ function mapTimer(){
     mapClock.end=0;
     for(const m of boards)if(m.votes||m.mine){m.mine=false;m.votes=0;drawMap(m)}
   }else{
-    if(!mapClock.end)mapClock.end=now+INTERMISSION;
+    if(!mapClock.end||net.busy())mapClock.end=now+INTERMISSION; // the next vote waits for the round to finish
     for(const m of boards)hands.forEach((k,h)=>{
       const p=k.m.position,over=m.on&&k.m.visible&&Math.abs(p.x-m.x)<2.5&&p.y>.35&&p.y<3.55;
       if(over&&p.z>90.62){if(!m.touch[h]&&now>travelledAt+800){vote(m);buzz(k.pad,.7,50)}m.touch[h]=true}
@@ -3507,7 +3506,7 @@ const shade=(()=>{
   return()=>{
     m.count=0;thrown.count=0;
     if(Math.hypot(playerHead.x,playerHead.z)<30)for(const t of stands)away(t.at.x,0,t.at.z,.4,1.3); // the button stands
-    if(area==='sand')for(const a of folk.apes){if(a.state==='gone')continue;const p=a.pts[1];drop(p.x,p.y+.05,p.z,a.state==='dead'?1.3:1.05)}
+    if(area==='sand')for(const a of folk.apes){if(a.state==='gone'||a.player)continue;const p=a.pts[1];drop(p.x,p.y+.05,p.z,a.state==='dead'?1.3:1.05)}
     if(area==='sand')for(const c of sandbox.cubes){const p=c.m.position;drop(p.x,p.y-.27,p.z,.95)}
     m.instanceMatrix.needsUpdate=true;thrown.instanceMatrix.needsUpdate=true;
   };
@@ -3949,8 +3948,9 @@ function swapForm(to){
   vel.set(0,0,0);history.length=0;was=false;hands.forEach(k=>{k.anchor=k.pos=k.local=null});
 }
 function round(){
-  if(area==='hunt'&&beMonster&&ownForm===null){ownForm=form;swapForm('brute')}
-  else if(area!=='hunt'&&ownForm!==null){swapForm(ownForm);ownForm=null}
+  if(area==='lobby'&&beMonster&&form!=='ape')swapForm('ape');
+  if(area==='hunt'&&beMonster&&ownForm===null){ownForm=form;swapForm(net.isMonster()?net.pick():'ape')}
+  else if(area!=='hunt'&&ownForm!==null){swapForm(ownForm);ownForm=null;net.roundOver()}
   if(area!=='hunt'){roundClock.end=0;roundClock.face.visible=false;return}
   const now=performance.now();if(!roundClock.end){roundClock.end=now+ROUND;roundClock.shown=-1}
   if(now>=roundClock.end){roundClock.end=0;roundClock.face.visible=false;travel(0,80.5,Math.PI);return} // time: back to the lobby
@@ -3970,9 +3970,9 @@ function drawHealth(){
   HEART.forEach((row,y)=>[...row].forEach((on,x)=>{if(on==='1')px(2+x*2,4+y*2,2,2,hit?'#ffffff':'#ff4d64')}));
   px(6,8,2,2,'#ffffff');
   px(24,3,104,18,'#1a1326');px(26,5,100,14,'#3b2f55');
-  const fill=Math.ceil(health/5)*5,color=hit?'#ffffff':health>50?'#5ee05a':health>25?'#ffc531':'#ff4d64';
-  if(fill>0){px(26,5,fill,14,color);px(26,5,fill,3,'rgba(255,255,255,.45)')}
-  for(let x=36;x<126;x+=10)px(x,5,1,14,'#1a1326');
+  const fill=Math.ceil(health),shade=g.createLinearGradient(26,0,126,0);
+  shade.addColorStop(0,'#e81f2f');shade.addColorStop(.5,'#ffc531');shade.addColorStop(1,'#35e05a');
+  if(fill>0){px(26,5,fill,14,shade);px(26,5,fill,3,'rgba(255,255,255,.3)')}
   let x=76-text.length*4;
   for(const ch of text){
     const bits=GLYPHS[ch];
@@ -3992,7 +3992,7 @@ function damage(amount,kind){
 }
 function hazards(dt){
   // Health comes back after a few seconds out of danger
-  if(performance.now()-hurtAt>5000)health=Math.min(100,health+8*dt);
+  if(health<100)health=Math.min(100,health+dt/5); // 1 HP every 5 seconds
   drawHealth();
 }
 
@@ -4724,6 +4724,7 @@ const still=(()=>{
     const big=p.x<0,cx=big?-.052:.052,k=big?2.1:.7;
     p.x=cx+(p.x-cx)*k;p.y=.012+(p.y-.012)*k+(big?.012:-.035);if(big)p.z-=.012;
   }
+  let coats=null;
   function wear(on){
     if(on){
       const swapped=[];
@@ -4738,9 +4739,14 @@ const still=(()=>{
       arms.forEach((a,i)=>a.slice(0,2).forEach(m=>m.scale.x=m.scale.z=i?1.95:2.3)); // the right one is stunted
       hands[0].m.scale.set(2.6,2,2.4);hands[1].m.scale.set(1.95,1.85,2);
       arms.forEach((a,i)=>[2,3,4].forEach(n=>a[n].scale.set(...(i?[2.1,2,2.05]:[2.5,2.3,2.4]))));
-      worn={swapped};quiet=0;
+      // whatever colour your fur is, this one stays the first brown
+      coats=coats||{fur:patched(STILL_BROWN,skin.color.getHex(),{value:1}),skin:patched(skin.color.getHex(),STILL_BROWN,{value:.8})};
+      const painted=[],paint=o=>{if(o.isMesh&&(o.material===fur||o.material===skin)){painted.push([o,o.material]);o.material=o.material===fur?coats.fur:coats.skin}};
+      head.traverse(paint);torso.traverse(paint);for(const a of arms)for(const m of a.slice(0,5))m.traverse(paint);for(const k of hands)k.m.traverse(paint);
+      worn={swapped,painted};quiet=0;
     }else if(worn){
       for(const[o,g]of worn.swapped)o.geometry=g;
+      for(const[o,m]of worn.painted)o.material=m;
       for(const a of arms)for(const m of a.slice(2,5))m.scale.setScalar(1);
       stubby=1;lean=0;sink=0;
       worn=null;
@@ -4852,6 +4858,25 @@ const brute=(()=>{
   return{headGroup,bite,swaps:[...furHead,...belly],hidden:[]};
 })();
 const gore=new Map(),stained=[];
+// a coat where one colour soaks into the other in soft blotches; how far is a dial, so it can creep in
+function patched(base,toward,amount){
+  const m=toon({color:base,map:fur.map}),from=new THREE.Color(base),to=new THREE.Color(toward),ratio=new THREE.Vector3(to.r/from.r,to.g/from.g,to.b/from.b);
+  m.userData.lit=true;m.userData.amount=amount;
+  m.onBeforeCompile=shader=>{
+    lampLit(shader);shader.uniforms.patchAmount=amount;shader.uniforms.patchRatio={value:ratio};
+    shader.vertexShader='varying vec3 patchAt;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n    patchAt=position*vec3(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz),length(modelMatrix[2].xyz));');
+    shader.fragmentShader=`varying vec3 patchAt;uniform float patchAmount;uniform vec3 patchRatio;
+      float patchHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+      float patchNoise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(mix(patchHash(i),patchHash(i+vec3(1,0,0)),f.x),mix(patchHash(i+vec3(0,1,0)),patchHash(i+vec3(1,1,0)),f.x),f.y),
+          mix(mix(patchHash(i+vec3(0,0,1)),patchHash(i+vec3(1,0,1)),f.x),mix(patchHash(i+vec3(0,1,1)),patchHash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+    `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      { float n=patchNoise(patchAt*8.+1.7)*.72+patchNoise(patchAt*23.)*.22+patchNoise(floor(patchAt*90.))*.12;
+        diffuseColor.rgb*=mix(vec3(1.),patchRatio,smoothstep(.52,.74,n)*.82*patchAmount); }`);
+  };
+  return m;
+}
+const STILL_BROWN=0x4a3527;
 const LILAC=new THREE.Color(0x4a3a70); // his own fur colour: the fur station can't touch it
 const biteMats=new Map();
 function bloodied(shader){
@@ -5003,12 +5028,100 @@ const net=(()=>{
     o.tag=new THREE.Sprite(new THREE.SpriteMaterial({map:crisp(c),transparent:true,depthWrite:false}));o.tag.scale.set(.7,.13,1);g.add(o.tag);
     o.body=g;o.tint=tint;o.look=`${form_}|${colour}|${o.name}`;scene.add(g);
   }
+  function poseBody(o,at,turn,pair){
+      const P=o.parts,yaw=new THREE.Quaternion().setFromAxisAngle(Y,new THREE.Euler().setFromQuaternion(turn,'YXZ').y);
+      P.head.position.copy(at);P.head.quaternion.copy(turn);
+      P.torso.position.copy(P.t.torsoAt).applyQuaternion(yaw).add(at);P.torso.quaternion.copy(yaw).multiply(P.t.torsoTurn);
+      P.arms.forEach((arm,i)=>{
+        const hand=pair[i],a=arm.a.top.clone().applyQuaternion(yaw).add(at),b=V(0,0,.06).applyQuaternion(hand.quaternion).add(hand.position);
+        const elbow=a.clone().add(b).multiplyScalar(.5).add(arm.a.sag.clone().applyQuaternion(yaw));
+        limb(arm.bits[0],a,elbow);limb(arm.bits[1],elbow,b);arm.bits[2].position.copy(a);arm.bits[3].position.copy(elbow);arm.bits[4].position.copy(b);
+        arm.hand.position.copy(hand.position);arm.hand.quaternion.copy(hand.quaternion);
+      });
+  }
+  // ---- Be the Monster: who is it, which monster they chose, and who has been ripped apart ----
+  const PICKS=[['brute','MEATHEAD',-10,83],['tape','GOLEM',-10,80.6],['still','STILL LIFE',-10,78.2],['hollow','HOLLOW',-10,75.8]];
+  let myPick='brute';try{const p=localStorage.getItem('pick');if(PICKS.some(x=>x[0]===p))myPick=p}catch(e){}
+  let waited=0,monster=null,dead=false,diedAt=0,lastHp=100;
+  const myId=()=>{const p=room&&room.peers().find(p=>p.sameTab);return p?p.peer:'me'};
+  const amMonster=()=>monster!==null&&(monster==='me'||monster===myId());
+  let seq=0,applied=0,events=[],myHurt='';
+  const short=v=>typeof v==='number'?Math.round(v*100)/100:v;
+  const hurt=e=>{if(amMonster()&&area==='hunt'){events.push([++seq,...e.map(short)]);if(events.length>36)events.shift()}};
+  function setMonster(id){monster=id;events=[];seq=0;applied=0;dead=false;myHurt='';folk.clearPlayers();lastHp=100}
+  // whoever has waited longest goes next; a tie is a coin toss, and taking a turn sends you to the back
+  function choose(){
+    const pool=inRoom().filter(p=>!p.sameTab&&p.presence.a==='lobby'&&p.presence.be===true).map(p=>({id:p.peer,w:Number.isInteger(p.presence.w)?Math.max(0,Math.min(999,p.presence.w)):0}));
+    if(beMonster)pool.push({id:myId(),w:waited});
+    if(!pool.length)return null;
+    const most=Math.max(...pool.map(p=>p.w)),next=pool.filter(p=>p.w===most);
+    return next[Math.random()*next.length|0].id;
+  }
+  function roundOver(){
+    if(monster!==null&&beMonster)waited=amMonster()?0:waited+1;
+    if(monster!==null)health=100;
+    setMonster(null);
+  }
+  const hunted=()=>monster!==null&&area==='hunt';
+  function hear(list,face){
+    if(!Array.isArray(list))return;
+    for(const e of list.slice(-36)){
+      if(!Array.isArray(e)||!Number.isInteger(e[0])||e[0]<=applied||typeof e[2]!=='string'||!'pstbxcwmd'.includes(e[1])||!nums(e.slice(3,6),3)||!e.slice(6).every(v=>Number.isFinite(v)&&Math.abs(v)<=100))continue;
+      applied=e[0];const part=e[7];if(!Number.isInteger(part)||part<0||part>3)continue;
+      folk.replay(e.slice(1),face);
+    }
+  }
+  // your own body: unseen while you are in one piece, left on the floor when you are not
+  function myself(){
+    if(!hunted()||amMonster())return;
+    const a=folk.playerApe(myId(),fur.color.getHex());a.self=true;
+    folk.poseAs(a,playerHead,head.quaternion,hands[0].m.position,hands[1].m.position);
+    if(!folk.alive(a)){if(!dead){dead=true;diedAt=performance.now();toast.say('YOU WERE CAUGHT')}health=1;hurtAt=performance.now();
+      if(performance.now()-diedAt>5000){beMonster=true;travel(0,80.5,Math.PI)}} // a moment to see it, then back to the lobby
+    else{const hp=Math.max(1,a.hp);if(hp<lastHp){hurtAt=performance.now();for(const k of hands)buzz(k.pad,1,150)}health=lastHp=hp}
+  }
+  // one pedestal for each monster, in the voting room, only in Be the Monster
+  const stands_=PICKS.map(([which,name,x,z])=>{
+    const g=new THREE.Group();g.position.set(x,-100,z);g.rotation.y=x<0?Math.PI/2:-Math.PI/2;scene.add(g);
+    const box=(w,h,d,y,c)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),toon({color:c}));m.position.y=y;m.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry),ink));g.add(m);return m};
+    box(1.7,.16,1.5,.08,0x2b2d30);box(1.2,.5,1.05,.41,0x59646d);box(1.45,.12,1.3,.72,0x8a8f96);
+    obbs.push({at:g.position,yaw:g.rotation.y,s:'metal',box:new THREE.Box3(V(-.73,0,-.66),V(.73,.78,.66))});
+    // their body, stood on top
+    const doll={name:''},at=V(0,2,0);dress(doll,which,fur.color.getHex());scene.remove(doll.body);doll.body.remove(doll.tag);
+    poseBody(doll,at,new THREE.Quaternion(),[{position:V(-.36,1.45,-.12),quaternion:new THREE.Quaternion()},{position:V(.36,1.45,-.12),quaternion:new THREE.Quaternion()}]);
+    const bounds=new THREE.Box3().setFromObject(doll.body),size=1.55/Math.max(.5,bounds.max.y-bounds.min.y),figure=new THREE.Group();
+    figure.add(doll.body);figure.scale.setScalar(size);figure.position.y=.78-bounds.min.y*size;figure.rotation.y=Math.PI;g.add(figure);
+    const button=officeButton.clone();button.material=officeButton.material.clone();button.position.set(0,.42,.56);button.rotation.set(Math.PI/2,0,0);g.add(button);
+    const c=document.createElement('canvas');c.width=192;c.height=56;const map=crisp(c),sign=new THREE.Sprite(new THREE.SpriteMaterial({map}));sign.scale.set(1.5,.44,1);sign.position.y=2.75;g.add(sign);
+    return{which,name,g,figure,button,sign:c,map,base:figure.position.y,down:false,shown:''};
+  });
+  function pedestals(){
+    const show=beMonster&&area==='lobby';
+    for(const s of stands_){
+      s.g.position.y=show?0:-100;if(!show)continue;
+      const on=s.which===myPick;
+      if(s.shown!==String(on)){s.shown=String(on);const x=s.sign.getContext('2d');x.fillStyle='#14062b';x.fillRect(0,0,192,56);x.textAlign='center';x.textBaseline='middle';
+        x.font='bold 22px monospace';x.fillStyle=on?'#7dffb0':'#ff6a6a';x.fillText(s.name,96,18,184);x.font='bold 12px monospace';x.fillStyle=on?'#7dffb0':'#fff4d9';x.fillText(on?'SELECTED':'PUSH TO PICK',96,42,184);s.map.needsUpdate=true}
+      s.figure.position.y=s.base+Math.sin(performance.now()/500+s.g.position.z)*.015;
+      s.button.material.color.set(on?0x35d65a:0xff3b4e);
+      s.g.updateMatrixWorld();const at=s.button.getWorldPosition(V()),palm=hands.find(k=>k.m.visible&&k.m.position.distanceTo(at)<.26);
+      if(palm&&!s.down){buzz(palm.pad,.7,50);select(s.which)}
+      s.down=!!palm;
+    }
+  }
+  function select(which){myPick=which;try{localStorage.setItem('pick',which)}catch(e){}sound('wood');toast.say('MONSTER PICKED')}
+  addEventListener('pointerdown',e=>{
+    if(e.target!==R.domElement||R.xr.isPresenting||!beMonster||area!=='lobby')return;
+    const ray=new THREE.Raycaster();ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+    for(const s of stands_){const hit=ray.intersectObjects([s.button,s.figure],true)[0];if(hit&&hit.distance<5){select(s.which);break}}
+  });
   const drop=(id,o)=>{if(o.body){scene.remove(o.body);o.tint.dispose()}others.delete(id);toast.say(`${o.name} LEFT`)};
   // what you tell everyone else, fifteen times a second
   function send(){
     const mine=boards.find(m=>m.mine);
     room.presence({a:area||'hall',h:pose(head),l:pose(hands[0].m),r:pose(hands[1].m),f:form,c:fur.color.getHex(),n:nick,v:mine?mine.i:-1,
-      t:area==='lobby'&&mapClock.end?Math.round(mapClock.end-performance.now()):null,u:firstUp,go:myGo}).catch(()=>{});
+      t:area==='lobby'&&mapClock.end?Math.round(mapClock.end-performance.now()):null,u:firstUp,go:myGo,
+      be:beMonster,w:waited,k:amMonster()&&area==='hunt'?events:[]}).catch(()=>{});
   }
   const inRoom=()=>room?room.peers().filter(p=>p.kind==='viewer'):[];
   // whoever in the voting room has the lowest label keeps the clock for everyone there
@@ -5018,7 +5131,7 @@ const net=(()=>{
     return waiting.length&&!waiting[0].sameTab?waiting[0]:null;
   }
   function tick(dt){
-    toast.tick();
+    toast.tick();pedestals();myself();
     if(!room)return;
     const now=performance.now(),everyone=inRoom(),here=new Set();
     let went=false;
@@ -5029,12 +5142,13 @@ const net=(()=>{
       const go=d.go;
       if(go&&typeof go.id==='string'&&!goSeen.has(go.id)){
         goSeen.add(go.id);
-        if(area==='lobby'&&!went&&[0,1,2,3,4].includes(go.m)&&[0,1,2,3,4].includes(go.u)){went=true;firstUp=go.u;lineUp();mapClock.end=0;travel([backrooms,ruin,woods,arcade,waterpark][go.m].x,0,0)}
+        if(area==='lobby'&&!went&&[0,1,2,3,4].includes(go.m)&&[0,1,2,3,4].includes(go.u)){went=true;firstUp=go.u;lineUp();mapClock.end=0;setMonster(typeof go.mon==='string'?go.mon:null);travel([backrooms,ruin,woods,arcade,waterpark][go.m].x,0,0)}
       }
       if(!nums(d.h,7)||!nums(d.l,7)||!nums(d.r,7)||!FORMS.includes(d.f))continue;
       let o=others.get(p.peer);
       if(!o){o={name:nameOf(d.n),h:new THREE.Object3D(),l:new THREE.Object3D(),r:new THREE.Object3D(),fresh:true};others.set(p.peer,o);toast.say(`${o.name} JOINED`)}
-      const colour=Number.isInteger(d.c)?d.c&0xffffff:fur.color.getHex();o.name=nameOf(d.n);
+      const colour=Number.isInteger(d.c)?d.c&0xffffff:fur.color.getHex();o.name=nameOf(d.n);o.colour=colour;
+      if(hunted()&&p.peer===monster)hear(d.k,o.h);
       if(o.look!==`${d.f}|${colour}|${o.name}`)dress(o,d.f,colour);
       // glide toward where they last said they were
       const k=1-Math.exp(-dt*16);
@@ -5042,16 +5156,13 @@ const net=(()=>{
         if(o.fresh||s.position.distanceTo(to)>4){s.position.copy(to);s.quaternion.copy(q)}else{s.position.lerp(to,k);s.quaternion.slerp(q,k)}}
       o.fresh=false;
       const at=o.h.position;o.body.visible=d.a===area&&at.distanceTo(playerHead)<90;
+      // a hunted player is drawn as an ape that can be pulled apart; only the name comes from the usual body
+      const prey=hunted()&&p.peer!==monster&&d.a==='hunt';
+      let whole=true;
+      if(prey){const a=folk.playerApe(p.peer,colour);folk.poseAs(a,at,o.h.quaternion,o.l.position,o.r.position);whole=folk.alive(a)}
+      for(const c of o.body.children)c.visible=c===o.tag?whole:!prey;
       if(!o.body.visible)continue;
-      const P=o.parts,yaw=new THREE.Quaternion().setFromAxisAngle(Y,new THREE.Euler().setFromQuaternion(o.h.quaternion,'YXZ').y);
-      P.head.position.copy(at);P.head.quaternion.copy(o.h.quaternion);
-      P.torso.position.copy(P.t.torsoAt).applyQuaternion(yaw).add(at);P.torso.quaternion.copy(yaw).multiply(P.t.torsoTurn);
-      P.arms.forEach((arm,i)=>{
-        const hand=i?o.r:o.l,a=arm.a.top.clone().applyQuaternion(yaw).add(at),b=V(0,0,.06).applyQuaternion(hand.quaternion).add(hand.position);
-        const elbow=a.clone().add(b).multiplyScalar(.5).add(arm.a.sag.clone().applyQuaternion(yaw));
-        limb(arm.bits[0],a,elbow);limb(arm.bits[1],elbow,b);arm.bits[2].position.copy(a);arm.bits[3].position.copy(elbow);arm.bits[4].position.copy(b);
-        arm.hand.position.copy(hand.position);arm.hand.quaternion.copy(hand.quaternion);
-      });
+      poseBody(o,at,o.h.quaternion,[o.l,o.r]);
       o.tag.position.set(at.x,at.y+(d.f==='ape'?.42:.75),at.z);
     }
     for(const[id,o]of others)if(!here.has(id))drop(id,o);
@@ -5080,9 +5191,11 @@ const net=(()=>{
     const joinedAt=performance.now();
     toast.say('MULTIPLAYER ON');
   }).catch(()=>{});
-  return{tick,others,
-    leads:()=>!host(), // true on your own, or when the clock is yours to run
-    announce(map,next){myGo={id:Math.random().toString(36).slice(2,10),m:map,u:next}}};
+  return{tick,others,roundOver,hurt,warn:m=>toast.say(m),
+    busy:()=>beMonster&&inRoom().some(p=>!p.sameTab&&p.presence.a==='hunt'&&p.presence.be===true), /* a round is still being played */isMonster:amMonster,pick:()=>myPick,
+    state:()=>({monster,waited,dead,apes:folk.apes.filter(a=>a.player).map(a=>[a.state,a.hits,Math.round(a.hp),a.arms.filter(r=>r.off).length,!!a.headOff]),halves:folk.halves.filter(h=>h.player).length}),
+    leads:()=>!host()&&!inRoom().some(p=>!p.sameTab&&p.presence.go&&!goSeen.has(p.presence.go.id)), // the clock is yours, and nobody has already called this vote
+    announce(map,next){const mon=choose();setMonster(mon);myGo={id:Math.random().toString(36).slice(2,10),m:map,u:next,mon}}};
 })();
 
 buildGrid();
@@ -5800,7 +5913,8 @@ const folk=(()=>{
   const restTurn=basis(REST[1],REST[2],REST[3]).invert(),restMid=REST[2].clone().add(REST[3]).multiplyScalar(.5);
   const DOWN=V(0,-1,0);
   const aim=(m,a,b)=>{m.position.copy(a);m.quaternion.setFromUnitVectors(DOWN,b.clone().sub(a).normalize())};
-  const apes=Array.from({length:14},(_,n)=>{const coat=coats[n%coats.length];
+  function makeApe(n,own){const coat=own?coats[0].clone():coats[n%coats.length];
+    if(own){coat.onBeforeCompile=coats[0].onBeforeCompile;coat.userData={lit:true}}
     const a={n,coat,hide:hides[n%hides.length],clean:coat.color.clone(),soak:0,group:new THREE.Group(),pts:RAD.map(()=>V()),old:RAD.map(()=>V()),arms:[],state:'gone',back:n*.15,x:0,z:0,yaw:0};
     a.head=borrow(headBits,coat,a.hide,.85);a.body=borrow(bodyBits,coat,a.hide,.72);a.head.add(eyes.clone());a.head.traverse(o=>{if(o.material===skin)o.material=a.hide});a.group.add(a.head,a.body);
     a.arms=[0,1].map(i=>{const upper=segment(0,coat,[[.082,0]]),fore=segment(1,coat,[[.053,0],[.058,-L]]),hand=palm(i,a.hide);a.group.add(upper,fore,hand);
@@ -5811,7 +5925,8 @@ const folk=(()=>{
     a.tug=[0,1,2].map(j=>({want:V(),now:V(),k:0,hold:0,skin:membrane(),fibres:Array.from({length:16},()=>[scatter(.075),scatter(.06)])}));
     a.skull=null;a.neckStump=null;
     a.group.visible=false;crowd.add(a.group);return a;
-  });
+  }
+  const apes=Array.from({length:14},(_,n)=>makeApe(n));
   // far-off apes are drawn with a coarser copy of each part: points closer than `cell` are fused
   const coarse=new Map(),fine=new Map();
   function thin(geo){
@@ -5832,6 +5947,7 @@ const folk=(()=>{
     coarse.set(geo,out);fine.set(out,geo);return out;
   }
   function detail(a){
+    if(a.mold)return;
     const d=Math.hypot(playerHead.x-a.x,playerHead.z-a.z),far=a.far?d>4.5:d>5.5;if(far===!!a.far)return;a.far=far;
     a.group.traverse(o=>{if(!o.isMesh||o.geometry.type!=='BufferGeometry')return;
       if(far){if(!fine.has(o.geometry)&&o.geometry.attributes.position.count>600)o.geometry=thin(o.geometry)}else if(fine.has(o.geometry))o.geometry=fine.get(o.geometry)});
@@ -5839,6 +5955,8 @@ const folk=(()=>{
   const blocked=(x,z)=>[.4,.95].some(y=>collide(V(x,y,z),.3));
   function openSpot(avoid){for(let t=0;t<30;t++){const x=SANDX+rnd(-17,17),z=rnd(-17,17);if(!blocked(x,z)&&Math.hypot(x-avoid.x,z-avoid.z)>(t<20?3:1))return{x,z}}return{x:SANDX,z:-4}}
   function tidy(a){
+    uncast(a);
+    a.flat=0;a.twist=null;a.twitch=false;a.base=null;a.mouthFrom=null;a.group.scale.set(1,1,1);for(const r of a.arms)for(const m of r.meshes)m.scale.set(1,1,1);
     if(a.marks){for(const m of a.marks){m.parent&&m.parent.remove(m);m.geometry.dispose()}a.marks=null}
     a.wounds=null;a.stopped=0;a.pooledOut=false;mend(a);
     if(a.skull){crowd.remove(a.skull.end);a.group.add(a.head);a.head.visible=true;a.skull=null}
@@ -5914,21 +6032,22 @@ const folk=(()=>{
   }
   function goLimp(a,push,at=HD){
     if(a.state==='dead')return;
-    a.state='dead';a.dead=16;a.still=0;a.asleep=false;puddle(a.pts[HIP],rnd(.45,.65));
+    a.state='dead';a.dead=16;a.still=0;a.asleep=false;if(!a.dry)puddle(a.pts[HIP],rnd(.45,.65));
     a.links=rods.map(([i,j,s])=>[i,j,a.pts[i].distanceTo(a.pts[j]),s]);
     a.arms.forEach((r,i)=>{if(!r.off)a.links.push([SH[i],EL[i],L,1],[EL[i],WR[i],L,1])});
     a.pts.forEach((p,i)=>a.old[i].copy(p).addScaledVector(push,-(i===at?.03:.012)));
-    spray(a.pts[HD],10,1);thud();
+    if(!a.dry){spray(a.pts[HD],10,1);thud()}
   }
   // ---- the Moss Golem, the starter monster: three good punches kill an ape ----
-  const PUNCHES=3;
   function punched(a,dir,at){
+    if(a.state==='wring')return;
     if(a.state==='gone')return;
+    if(a.state!=='dead')tellHurt(a,'p',[at,dir.x,dir.y,dir.z]);
     const where=a.pts[at].clone(),flat=V(dir.x,0,dir.z).normalize(),dead=a.state==='dead';
-    a.hits++;a.asleep=false;a.still=0;
+    a.hits++;if(!dead)a.hp=Math.max(0,a.hp-25);a.asleep=false;a.still=0;
     spray(where,dead?8:18,1.3,flat.clone().multiplyScalar(1.5));soak(a,.14);splat(V(where.x+flat.x*.3,0,where.z+flat.z*.3),rnd(.1,.2));thud();squelch(false);
     if(dead){a.pts.forEach((p,i)=>a.old[i].copy(p).addScaledVector(flat,-(i===at?.03:.008)));return}
-    if(a.hits>=PUNCHES){
+    if(a.hp<=0){
       if(a.holder)a.holder=null;
       goLimp(a,flat.multiplyScalar(2.6).add(V(0,1.1,0)),at);return;
     }
@@ -6133,7 +6252,7 @@ const folk=(()=>{
       if(a.state==='gone'){a.wounds=null;continue}
       if(!a.wounds)continue;
       if(a.state==='dead'){a.stopped=(a.stopped||0)+dt;if(a.stopped>1.3&&!a.pooledOut){a.pooledOut=true;puddle(a.pts[HIP],.85,.07)}} // it pools out under the body
-      if(a.state!=='dead'&&a.hp>0){a.hp-=dt; // bleeding out: an open wound drains 1 HP a second until they drop
+      if(!a.player&&a.state!=='dead'&&a.hp>0){a.hp-=dt; // bleeding out: an open wound drains 1 HP a second until they drop
         if(a.hp<=0){a.hp=0;if(a.holder)a.holder=null;goLimp(a,V(0,.3,0),HIP)}}
       const heart=a.state==='dead'?Math.max(0,1-a.stopped/5):1;
       a.wounds.forEach((w,i)=>{
@@ -6150,6 +6269,8 @@ const folk=(()=>{
     }
   }
   function scratched(a,dir,at){
+    if(a.state==='wring')return;
+    if(a.state!=='gone'&&a.state!=='dead')tellHurt(a,'s',[at,dir.x,dir.y,dir.z]);
     if(a.state==='gone')return;
     const out=a.pts[at].clone();
     // three claws open the body on the side the hand came from, along the way it moved
@@ -6179,11 +6300,11 @@ const folk=(()=>{
   const bars=new Map();
   function health(){
     for(const a of apes){
-      const show=a.state!=='gone'&&a.state!=='dead'&&a.hp<100;let b=bars.get(a);
+      const show=!a.self&&a.state!=='gone'&&a.state!=='dead'&&a.state!=='wring'&&a.hp<100&&!a.player===(area==='sand');let b=bars.get(a);
       if(!show){if(b)b.visible=false;continue}
       if(!b){const c=document.createElement('canvas');c.width=64;c.height=20;b=new THREE.Sprite(new THREE.SpriteMaterial({map:crisp(c),depthWrite:false}));b.scale.set(.42,.13,1);b.userData={c,hp:-1};crowd.add(b);bars.set(a,b)}
       const hp=Math.ceil(a.hp);if(b.userData.hp!==hp){b.userData.hp=hp;const g=b.userData.c.getContext('2d');g.fillStyle='#14062b';g.fillRect(0,0,64,20);
-        for(let i=0;i<4;i++){g.fillStyle=i*25<hp?(hp>50?'#5ee05a':hp>25?'#ffb45a':'#ff4d64'):'#3b2f55';g.fillRect(3+i*15,11,13,6)}
+        g.fillStyle='#3b2f55';g.fillRect(3,11,58,6);const shade=g.createLinearGradient(3,0,61,0);shade.addColorStop(0,'#e81f2f');shade.addColorStop(.5,'#ffc531');shade.addColorStop(1,'#35e05a');g.fillStyle=shade;g.fillRect(3,11,58*hp/100,6);
         g.fillStyle='#fff4d9';g.font='bold 9px monospace';g.textAlign='center';g.fillText(hp+' HP',32,8);b.material.map.needsUpdate=true}
       b.visible=true;b.position.copy(a.pts[HD]).y+=.34;
     }
@@ -6200,6 +6321,7 @@ const folk=(()=>{
       if(speed<1.6||f.cool>0||k.grip)return;
       k.m.updateMatrixWorld(true);
       const tip=k.fingers[0].b.localToWorld(V(0,0,-.115)); // the ends of those long fingers count
+      if(k.grip)return; // a closed hand is a punch, not a claw
       for(const a of apes){
         if(a.state==='gone')continue;
         const at=[HD,HIP,SH[0],SH[1]].find(n=>!(n===HD&&a.headOff)&&(a.pts[n].distanceTo(k.m.position)<.34||a.pts[n].distanceTo(tip)<.3));
@@ -6217,15 +6339,15 @@ const folk=(()=>{
   });
   const fists=hands.map(()=>({was:V(),has:false,cool:0}));
   function punches(dt){
-    if(form!=='tape'&&form!=='still'){for(const f of fists)f.has=false;return}
+    if(form==='ape'||form==='tape'&&performance.now()-raisedAt<900){for(const f of fists)f.has=false;return} // not while the Golem winds up
     hands.forEach((k,i)=>{
       const f=fists[i];f.cool-=dt;
       if(!k.m.visible){f.has=false;return}
       const rel=k.m.position.clone().sub(playerHead),move=rel.clone().sub(f.was),speed=f.has&&move.length()<.7?move.length()/dt:0; // measured from your head, so running past is not a punch
       f.was.copy(rel);f.has=true;
-      if(speed<1.8||f.cool>0||k.grip)return;
+      if(speed<1.8||f.cool>0||(form==='hollow'?!k.grip:k.grip)||track[i].hold||track[i].grab)return;
       for(const a of apes){
-        if(a.state==='gone')continue;
+        if(a.state==='gone'||a.self||!a.player!==(area==='sand'))continue;
         const at=[HD,HIP,SH[0],SH[1]].find(n=>!(n===HD&&a.headOff)&&a.pts[n].distanceTo(k.m.position)<.34);
         if(at===undefined)continue;
         punched(a,move,at);f.cool=.4;buzz(k.pad,1,110);break;
@@ -6234,9 +6356,10 @@ const folk=(()=>{
   }
   // an arm comes away: it becomes its own floppy chain, joined only by strings
   function tear(a,i,holder,pull){
-    const r=a.arms[i];if(r.off||a.state==='gone')return false;
+    const r=a.arms[i];if(r.off||a.state==='gone'||a.state==='wring'||!weak(a))return false;
+    tellHurt(a,'t',[i,pull.x,pull.y,pull.z]);
     r.off=true;const P=a.pts,pts=[P[SH[i]].clone().addScaledVector(pull,.07),P[EL[i]].clone().addScaledVector(pull,.06),P[WR[i]].clone().addScaledVector(pull,.05)];
-    r.free={pts,old:pts.map(p=>p.clone().addScaledVector(pull,holder?0:-.02)),life:22};r.held=holder;
+    r.free={pts,old:pts.map(p=>p.clone().addScaledVector(pull,holder?0:-.02)),life:a.player?1e9:22};r.held=holder;
     const stump=cap(.092,a.group);r.stump=stump;
     const top=cap(.082,crowd);r.free.cap=top;for(const m of r.meshes)crowd.add(m);
     const from=()=>a.pts[SH[i]].clone(),to=()=>r.free?r.free.pts[0].clone():from().add(V(9,0,0));
@@ -6249,8 +6372,12 @@ const folk=(()=>{
     a.bleed=true;if(a.state!=='dead'){a.scared=12;a.rest=0;} // still alive, even with no arms left
     return true;
   }
+  const weak=a=>!a.player||replaying||a.hp<=75;
+  let toldAt=0;
+  const tooStrong=()=>{if(performance.now()-toldAt>2500){toldAt=performance.now();net.warn('PUNCH THEM FIRST')}};
   function behead(a,holder,pull){
-    if(a.headOff||a.state==='gone')return false;
+    if(a.headOff||a.state==='gone'||a.state==='wring'||!weak(a))return false;
+    tellHurt(a,holder&&holder===a.mouth?'m':'b',[0,pull.x,pull.y,pull.z]);
     const from=a.pts[HD].clone().addScaledVector(pull,.2),q=a.head.quaternion.clone();
     a.headOff=true;a.tug[2].want.set(0,0,0);a.tug[2].now.set(0,0,0);a.tug[2].skin.visible=false;
     if(a.holder&&a.holder.i===HD){a.holder.i=HIP;a.holder.off=a.pts.map(p=>p.clone().sub(a.pts[HIP]))}
@@ -6271,7 +6398,16 @@ const folk=(()=>{
     return true;
   }
   // a head that has come off can be carried, thrown and rolled
+  const newMouth=()=>({m:{position:V(),quaternion:new THREE.Quaternion()}});
+  function placeMouth(a){
+    const at=a.mouthFrom?a.mouthFrom.position:playerHead,q=a.mouthFrom?a.mouthFrom.quaternion:head.quaternion;
+    a.mouth.m.quaternion.copy(q);a.mouth.m.position.set(0,-.19,-.27).applyQuaternion(q).add(at);
+  }
   function rollHead(a,dt){
+    if(a.mouth&&a.skull&&a.skull.held===a.mouth){
+      placeMouth(a);
+      if(!a.mouthFrom&&form!=='hollow'){a.skull.held=null;a.skull.grab=null;a.skull.q0.copy(a.skull.q)} // no longer the Hollow: it drops
+    }
     const K=a.skull;if(!K)return;
     if(K.held){
       const q=K.held.m.quaternion||new THREE.Quaternion();if(!K.grab)K.grab=q.clone().invert();
@@ -6306,7 +6442,8 @@ const folk=(()=>{
     }
     if(pressed&&form==='brute'){ // two-handed kills; anything else is one limb at a time
       const other=hands[1-i],o=track[1-i],g=o.grab,a=o.hold||(g&&!g.r.off&&g.a.state!=='gone'?g.a:null);
-      if(a&&!a.rip){
+      if(a&&!a.rip&&!weak(a))tooStrong();
+      if(a&&!a.rip&&weak(a)){
         const armNear=j=>!a.arms[j].off&&Math.min(near(p,a.pts[SH[j]],a.pts[EL[j]]),near(p,a.pts[EL[j]],a.pts[WR[j]]))<.3,
           bottom=p.distanceTo(a.pts[HIP])<.45&&p.distanceTo(a.pts[HIP])<p.distanceTo(a.pts[HD]);
         let type=null,top=null;
@@ -6320,13 +6457,14 @@ const folk=(()=>{
     }
     if(pressed){
       let arm=null,d=.22,body=null,e=.34;
-      const loose=apes.find(a=>a.skull&&!a.skull.held&&a.skull.at.distanceTo(p)<.3);
-      if(loose){const K=loose.skull;K.held=k;K.grab=null;K.q0.copy(K.q);loose.dead=Math.max(loose.dead,12);buzz(k.pad,.6,70);return}
+      const loose=apes.find(a=>a.skull&&(!a.skull.held||a.skull.held===a.mouth)&&a.skull.at.distanceTo(p)<.3);
+      if(loose){const K=loose.skull;if(K.held===loose.mouth&&K.held)tellHurt(loose,'d',[0]);K.held=k;K.grab=null;K.q0.copy(K.q);loose.dead=Math.max(loose.dead,12);buzz(k.pad,.6,70);return}
       for(const a of apes){
         if(a.state==='gone')continue;
         a.arms.forEach((r,j)=>{const P=r.off?r.free&&r.free.pts:[a.pts[SH[j]],a.pts[EL[j]],a.pts[WR[j]]];if(!P)return;
           const x=Math.min(near(p,P[0],P[1]),near(p,P[1],P[2]));if((r.off||form==='brute')&&x<d){d=x;arm={a,r,j}}});
         if(form==='brute'&&!a.headOff){const x=p.distanceTo(a.pts[HD])-.07;if(x<.22&&x<d){d=x;arm={a,r:{off:false},j:2}}}
+        if(form==='hollow'&&!a.headOff&&p.distanceTo(a.pts[HD])<.32&&a.pts[HD].distanceTo(p)-.3<e){e=a.pts[HD].distanceTo(p)-.3;body={a,i:HD}} // the head first
         a.pts.forEach((q,i)=>{if(i>=4&&(a.arms[i%2].off||form==='brute'))return;if(i===0&&(a.headOff||form==='brute'))return;const x=q.distanceTo(p)-RAD[i]*.5;if(x<e){e=x;body={a,i}}});
       }
       if(arm){h.grab=arm;arm.strain=0;arm.stage=0;arm.creak=0;arm.at=arm.r.off?null:p.clone().sub(socket(arm.a,arm.j));buzz(k.pad,.5,60);
@@ -6338,7 +6476,8 @@ const folk=(()=>{
       const g=h.grab,pull=p.clone().sub(socket(g.a,g.j)).sub(g.at),far=pull.length(),T=g.a.tug[g.j];
       if(g.a.state==='walk'){g.a.rest=Math.max(g.a.rest,.2);g.a.pinned=.3}else g.a.asleep=false;
       g.strain=far>.45?g.strain+dt*Math.min(2,(far-.45)/.3):Math.max(0,g.strain-dt*.5);
-      const give=Math.min(1,Math.min(1,far/.75)*.6+g.strain/.7*.45);
+      let give=Math.min(1,Math.min(1,far/.75)*.6+g.strain/.7*.45);
+      if(!weak(g.a)){give=Math.min(give,.4);g.strain=0;if(far>.5)tooStrong()} // it stretches, but holds
       T.want.copy(pull).clampLength(0,.46*give);T.k=give;T.hold=.1;
       if(give>.12){buzz(k.pad,Math.min(1,.15+give*.85),25);g.creak-=dt;
         if(g.creak<0){g.creak=.24-give*.15;stretch(give)}}
@@ -6537,6 +6676,7 @@ const folk=(()=>{
     if(spine)parent.add(new THREE.Mesh(anatomy[name].spine,anatomy.paint));
   }
   function split(a){
+    tellHurt(a,'x',[a.rip.type==='tb'?1:0]);
     const rip=a.rip,tb=rip.type==='tb',first=a.holder.k,second=rip.k,across=V(tb?0:1,tb?1:0,0).applyQuaternion(a.body.quaternion), // the way the two pieces part
       plus=tb?rip.top:second.m.position.clone().sub(first.m.position).dot(across)>0?second:first; // whose fist gets the +1 piece
     a.body.scale.setScalar(.72*S);a.head.scale.setScalar(.85*S);a.body.updateWorldMatrix(true,false);
@@ -6557,11 +6697,11 @@ const folk=(()=>{
       const k=side>0?plus:plus===first?second:first,pad=k===second?rip.pad:a.holder.k.pad;
       g.position.addScaledVector(across,side*.06);
       const belly=tb?V(0,WAIST+side*.012,-.02):V(-side*.03,-.56,-.04),up=!tb?V(-side,0,0):side>0?V(0,0,-1):V(0,1,0); // where the gut hangs from, and which way lands on top
-      const half={g,side,trunk,skull,belly,up,k,v:V(),off:g.position.clone().sub(k.m.position).clampLength(0,.4),life:13};
+      const half={g,side,trunk,skull,belly,up,k,v:V(),off:g.position.clone().sub(k.m.position).clampLength(0,.4),life:a.player?1e9:13,player:a.player};
       halves.push(half);made.push(half);
       buzz(pad,1,260);
     }
-    while(halves.length>6)scrap(halves.shift());
+    while(halves.filter(h=>!h.player).length>6){const n=halves.findIndex(h=>!h.player);scrap(halves[n]);halves.splice(n,1)}
     // strings join the two cuts, round their rims only
     for(const[part,n]of tb?[['waist',26]]:[['trunk',22],['skull',11]]){
       const ring=cuts[part].outline,on=part==='skull'?'skull':'trunk';
@@ -6583,7 +6723,7 @@ const folk=(()=>{
     puddle(centre,.75,.35);splat(V(centre.x,0,centre.z),.45);torn();setTimeout(()=>squelch(true),260);
     // the hands now hold the two halves; the ape comes back later
     for(const h of track){if(h.hold===a)h.hold=null;if(h.grab&&h.grab.a===a)h.grab=null}
-    a.holder=null;a.rip=null;tidy(a);a.state='gone';a.back=15;a.group.visible=false;
+    a.holder=null;a.rip=null;tidy(a);a.state='gone';a.back=a.player?1e9:15;a.group.visible=false;
   }
   function scrap(h){crowd.remove(h.g)}
   function ripping(a,dt){
@@ -6722,14 +6862,152 @@ const folk=(()=>{
       }else if(c.life>.8)continue;
       place(c.P,c.i,c.at,c.life<.8?c.size.clone().multiplyScalar(c.life/.8):c.size,c.rot)}
   }
+  // ---- finishers: the Golem flattens with both fists, Still Life wrings someone into one of its own shapes ----
+  function crush(a){
+    if(!a||!alive(a))return;
+    if(!weak(a)){tooStrong();return}
+    tellHurt(a,'c',[0]);
+    for(const h of track){if(h.hold===a)h.hold=null;h.grab=null}
+    a.holder=null;a.rip=null;a.state='walk';goLimp(a,V(0,-1,0),HIP);a.flat=.001;
+    const at=a.pts[HIP].clone();
+    for(const j of[HIP,HD,SH[0],SH[1]])spray(a.pts[j],26,2.6,V(0,.7,0));
+    puddle(at,1.1,.3);
+    for(let n=0;n<22;n++){const r=rnd(.3,1.7),t=rnd(0,6.283);splat(V(at.x+Math.cos(t)*r,0,at.z+Math.sin(t)*r),rnd(.05,.2))}
+    thud();squelch(true);setTimeout(()=>squelch(false),90);
+  }
+  // where the body ends up (points measured from where they stood), how the head is turned, and how head and body are reshaped.
+  // The warps work in the piece's own space, around the point c
+  const SHAPES=[
+    { // drawn out: thin and far too tall, one arm reaching straight up
+      hip:[0,.72,0],head:[.05,2.02,.05],sh:[[-.11,1.55,0],[.15,1.4,0]],el:[[-.46,2.02,0],[.36,.78,.02]],wr:[[-.28,2.66,.06],[.52,.07,.12]],
+      turn:[-.15,0,-.45],
+      headWarp:(p,c)=>{const y=p.y-c.y;p.y=c.y+y*(y<0?2.1:1.25);p.x=c.x+(p.x-c.x)*.68+Math.sin(y*26)*.02;p.z=c.z+(p.z-c.z)*.8},
+      bodyWarp:(p,c)=>{const y=p.y-c.y;if(y<0)p.y=c.y+y*1.95;const k=1-.45*Math.max(0,Math.min(1,-y*2.4));p.x=c.x+(p.x-c.x)*k+Math.sin(y*13)*.05;p.z=c.z+(p.z-c.z)*k}},
+    { // knotted: wound up on itself in a squat heap, the face swollen on one side
+      hip:[0,.3,0],head:[.4,.56,.16],sh:[[-.2,.74,0],[.2,.54,0]],el:[[.08,1.2,-.14],[-.44,.24,.24]],wr:[[.46,.74,.24],[.3,.07,.34]],
+      turn:[.2,.5,-1.45],
+      headWarp:(p,c)=>{const x=p.x-c.x,y=p.y-c.y,k=x<0?1.6:.72;p.x=c.x+x*k;p.y=c.y+y*k-(x<0?.03:-.02);p.z=c.z+(p.z-c.z)*(x<0?1.25:.9)},
+      bodyWarp:(p,c)=>{const x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,t=y*7,co=Math.cos(t),si=Math.sin(t),w=1.28+Math.sin(y*21+x*9)*.16;
+        p.x=c.x+(x*co-z*si)*w;p.z=c.z+(x*si+z*co)*w;p.y=c.y+y*.8}},
+    { // bent over backwards: walking on its own arms, chest burst wide, head hanging upside down
+      hip:[0,.82,.16],head:[0,.42,-.7],sh:[[-.24,.82,-.36],[.24,.82,-.36]],el:[[-.66,.64,-.08],[.68,.6,-.54]],wr:[[-.6,.07,.32],[.82,.07,-.22]],
+      turn:[2.7,0,.25],
+      headWarp:(p,c)=>{const x=p.x-c.x,y=p.y-c.y;p.x=c.x+x*1.35+y*.55;p.y=c.y+y*.85-(y<0?Math.abs(x)*.5:0)},
+      bodyWarp:(p,c)=>{const x=p.x-c.x,y=p.y-c.y,z=p.z-c.z,chest=Math.exp(-((y+.14)**2)/.02);p.x=c.x+x*(1+chest*.75);p.z=c.z+z*(1+chest*.5)+Math.sin(x*23)*.05*chest;p.y=c.y+y*1.15+Math.abs(x)*chest*.35}}];
+  // make this body's own copy of every piece, with a second set of positions to melt toward
+  function cast(a,shape){
+    a.group.traverse(o=>{if(o.isMesh&&fine.has(o.geometry))o.geometry=fine.get(o.geometry)});a.far=false;
+    const brown=patched(a.coat.color.getHex(),skin.color.getHex(),{value:0}),bare=patched(a.hide.color.getHex(),STILL_BROWN,{value:0});
+    const mold={brown,bare,from:brown.color.clone(),verts:[],was:[]};
+    const paint=o=>{if(o.isMesh&&(o.material===a.coat||o.material===a.hide)){mold.was.push([o,o.geometry,o.material]);o.material=o.material===a.coat?brown:bare}};
+    for(const r of a.arms)for(const m of r.meshes)paint(m);
+    const reshape=(root,warp,centre)=>root.traverse(o=>{
+      if(!o.isMesh)return;paint(o);if(!mold.was.some(w=>w[0]===o))mold.was.push([o,o.geometry,o.material]);
+      const m=new THREE.Matrix4();for(let n=o;n!==root;n=n.parent){n.updateMatrix();m.premultiply(n.matrix)}
+      const g=o.geometry.clone(),at=g.attributes.position,back=m.clone().invert(),p=V(),to=new Float32Array(at.array.length);
+      for(let i=0;i<at.count;i++){p.fromBufferAttribute(at,i).applyMatrix4(m);warp(p,centre);p.applyMatrix4(back);to.set([p.x,p.y,p.z],i*3)}
+      o.geometry=g;mold.verts.push({g,from:at.array.slice(),to});
+    });
+    reshape(a.head,shape.headWarp,V(0,0,-.07));
+    reshape(a.body,shape.bodyWarp,restMid.clone().divideScalar(a.body.scale.x));
+    return mold;
+  }
+  function pour(mold,e){
+    for(const{g,from,to}of mold.verts){const at=g.attributes.position;for(let i=0;i<from.length;i++)at.array[i]=from[i]+(to[i]-from[i])*e;at.needsUpdate=true;g.computeBoundingSphere()}
+    mold.brown.color.copy(mold.from).lerp(new THREE.Color(STILL_BROWN),e);
+    mold.brown.userData.amount.value=e;mold.bare.userData.amount.value=e*.8;
+  }
+  function uncast(a){
+    if(!a.mold)return;
+    for(const[o,g,m]of a.mold.was){if(o.geometry!==g){o.geometry.dispose();o.geometry=g}o.material=m}
+    a.mold.brown.dispose();a.mold.bare.dispose();a.mold=null;
+  }
+  function wring(a,which){
+    if(!a||!alive(a))return;
+    if(!weak(a)){tooStrong();return}
+    const v=SHAPES[which]?which:Math.random()*SHAPES.length|0,shape=SHAPES[v];
+    tellHurt(a,'w',[v]);
+    for(const h of track){if(h.hold===a)h.hold=null;h.grab=null}
+    a.holder=null;a.rip=null;a.state='wring';a.wt=0;a.creak=0;a.shape=v;
+    const P=a.pts,c=P[HIP].clone(),q=new THREE.Quaternion().setFromAxisAngle(UP,a.yaw),at=([x,y,z])=>V(x,0,z).applyQuaternion(q).add(V(c.x,y,c.z));
+    a.from=P.map(p=>p.clone());
+    a.to=[];a.to[HIP]=at(shape.hip);a.to[HD]=at(shape.head);[0,1].forEach(i=>{a.to[SH[i]]=at(shape.sh[i]);a.to[EL[i]]=at(shape.el[i]);a.to[WR[i]]=at(shape.wr[i])});
+    const[tx,ty,tz]=shape.turn;a.twist=new THREE.Quaternion().setFromEuler(new THREE.Euler(tx,a.yaw+ty,tz,'YXZ'));
+    uncast(a);a.mold=cast(a,shape);
+    squelch(false);
+  }
+  function wringing(a,dt){
+    a.holder=null;a.wt+=dt;
+    const k=Math.min(1,a.wt/3),e=k*k*(3-2*k); // it softens and flows, start to finish
+    a.pts.forEach((p,i)=>{p.lerpVectors(a.from[i],a.to[i],e);a.old[i].copy(p)});
+    pour(a.mold,e);
+    a.creak-=dt;if(a.creak<0&&k<1){a.creak=.45;stretch(e)}
+    if(k>=1){ // and there it stays
+      a.state='walk';a.dry=true;goLimp(a,V(),HIP);a.dry=false;a.asleep=true;a.still=2;a.dead=a.player?1e9:60;a.twitch=true;
+      a.pts.forEach((p,i)=>{p.copy(a.to[i]);a.old[i].copy(p)});
+    }
+  }
+  let raisedAt=-1e9,slamAt=-1e9,gripped=null,grippedFor=0,biteOf=null,bitten=0,creakAt=0;const lastY=[0,0];
+  const mouthFull=()=>apes.some(a=>a.skull&&a.mouth&&!a.mouthFrom&&a.skull.held===a.mouth);
+  function biteOff(a){
+    a.mouth=a.mouth||newMouth();a.mouthFrom=null;placeMouth(a);
+    const way=a.mouth.m.position.clone().sub(a.pts[HIP]).normalize();
+    if(behead(a,a.mouth,way))squelch(true);
+  }
+  // hold someone by the head up to your mouth and wait: after two seconds it comes away
+  function bite(dt){
+    const i=hands.findIndex((k,i)=>{const a=track[i].hold;return a&&a.holder&&a.holder.k===k&&a.holder.i===HD&&!a.headOff});
+    const a=i<0?null:track[i].hold,at=V(0,-.16,-.24).applyQuaternion(head.quaternion).add(playerHead);
+    if(!a||mouthFull()||Math.min(a.pts[HD].distanceTo(at),hands[i].m.position.distanceTo(at))>.42){biteOf=null;bitten=0;return}
+    if(!weak(a)){tooStrong();biteOf=null;bitten=0;return}
+    if(a!==biteOf){biteOf=a;bitten=0}
+    bitten+=dt;const k=Math.min(1,bitten/2),T=a.tug[2];
+    T.want.copy(at).sub(a.pts[HD]).clampLength(0,.3*k);T.k=k;T.hold=.1; // the neck stretches toward you
+    for(const h of hands)buzz(h.pad,.15+k*.8,40);
+    creakAt-=dt;if(creakAt<0){creakAt=.3-k*.17;stretch(k)}
+    if(bitten>=2){biteOff(a);biteOf=null;bitten=0}
+  }
+  const preyNear=(test)=>{let best=null,d=1e9;for(const a of apes){if(!a.player!==(area==='sand')||a.self||!alive(a))continue;const x=test(a);if(x!==null&&x<d){d=x;best=a}}return best};
+  const ahead=(a,reach)=>{const f=cam.getWorldDirection(V()).setY(0).normalize(),to=a.pts[HIP].clone().sub(playerHead).setY(0),d=to.length();return d<reach&&(d<.6||to.normalize().dot(f)>.35)?d:null};
+  function finishers(dt){
+    const now=performance.now(),[l,r]=hands.map(k=>k.m),speed=[l,r].map((m,i)=>{const v=(m.position.y-lastY[i])/Math.max(dt,.001);lastY[i]=m.position.y;return v});
+    if(!l.visible||!r.visible)return;
+    if(form==='hollow')bite(dt);
+    else if(form==='tape'){ // both fists over your head, then bring them down hard
+      if(l.position.y>playerHead.y+.08&&r.position.y>playerHead.y+.08)raisedAt=now;
+      else if(now-raisedAt<900&&now-slamAt>1200&&l.position.y<playerHead.y-.5&&r.position.y<playerHead.y-.5&&(speed[0]+speed[1])/2<-1.2){
+        slamAt=now;raisedAt=-1e9;thud();for(const f of fists)f.cool=.6;for(const k of hands)buzz(k.pad,1,200);
+        crush(preyNear(a=>ahead(a,2)));
+      }
+    }else if(form==='still'){ // hold on with both hands until it gives
+      const a=hands.every(k=>k.grip)?preyNear(a=>[l,r].every(m=>a.pts.some(p=>p.distanceTo(m.position)<.55))?0:null):null;
+      if(a&&a===gripped){grippedFor+=dt;for(const k of hands)buzz(k.pad,.25+grippedFor*.7,40);if(grippedFor>.8){wring(a);gripped=null;grippedFor=0}}
+      else{gripped=a;grippedFor=0}
+    }
+  }
+  addEventListener('keydown',e=>{ // on a computer: J punches whoever is in front of you, H finishes them
+    if(e.code!=='KeyJ'&&e.code!=='KeyH'||e.repeat||!crowd.visible||R.xr.isPresenting||form==='ape'||area==='hunt'&&!net.isMonster())return;
+    const a=preyNear(a=>ahead(a,3.2));if(!a)return;
+    if(e.code==='KeyJ'){punched(a,cam.getWorldDirection(V()),HIP);return}
+    if(form==='tape')crush(a);else if(form==='still')wring(a);
+    else if(!weak(a))tooStrong();
+    else if(form==='hollow'){if(!mouthFull())biteOff(a)}
+    else{const mid=a.pts[SH[0]].clone().add(a.pts[SH[1]]).multiplyScalar(.5),off=V(Math.cos(a.yaw)*.3,0,-Math.sin(a.yaw)*.3);
+      const fist=p=>({m:{position:p,visible:false},grip:false,pad:null}),one=fist(mid.clone().sub(off)),two=fist(mid.clone().add(off));
+      a.holder={k:one,i:HIP};a.rip={k:two,type:'lr',top:two,pad:null};split(a)}
+  });
   function step(dt){
-    crowd.visible=area==='sand';
+    crowd.visible=area==='sand'||area==='hunt'&&apes.some(a=>a.player);
     if(!crowd.visible)return;
     used=0;bones=0;
     for(const a of apes){
+      if(!a.player!==(area==='sand')){a.group.visible=false;continue}
+      if(a.player){if(a.state==='rising')a.state='walk';if(a.state==='loose'&&!a.holder)a.state='walk'}
       if(a.state==='gone'){a.back-=dt;if(a.back<=0)spawn(a);continue}
       detail(a);
-      if(a.state==='walk')walkAbout(a,dt);
+      if(a.player&&alive(a)&&a.hp<100){a.healT=(a.healT||0)+dt;if(a.healT>=5){a.healT-=5;a.hp=Math.min(100,a.hp+1)}}else a.healT=0;
+      if(a.state==='walk'){if(!a.player)walkAbout(a,dt)}
+      else if(a.state==='wring')wringing(a,dt);
       else if(a.state==='rising'){
         a.rise+=dt/.8;pose_(a,0);const k=Math.min(1,a.rise),e=k*k*(3-2*k);a.pts.forEach((p,i)=>p.lerpVectors(a.from[i],p.clone(),e));
         if(a.rise>=1)a.state='walk';
@@ -6753,7 +7031,7 @@ const folk=(()=>{
           if(a.state==='dead'&&a.still>1)a.asleep=true;
         }
         if(a.state==='loose'&&!held&&a.still>.6){a.tossed=false;getUp(a)}
-        if(a.state==='dead'&&a.dead<0){a.state='gone';a.back=4;a.group.visible=false;tidy(a);continue}
+        if(a.state==='dead'&&a.dead<0&&!a.player){a.state='gone';a.back=4;a.group.visible=false;tidy(a);continue}
       }
       ripping(a,dt);if(a.state==='gone')continue;
       if(a.headOff)a.pts[HD].copy(neck(a));
@@ -6771,9 +7049,20 @@ const folk=(()=>{
         if(a.state==='dead'||a.state==='loose'){drag(a.pts[HIP],RAD[HIP],.46);drag(a.pts[SH[0]],RAD[SH[0]],.26);drag(a.pts[SH[1]],RAD[SH[1]],.26);if(!a.headOff)drag(a.pts[HD],RAD[HD],.3)}
         a.arms.forEach(r=>{if(r.off&&r.free){drag(r.free.pts[0],.08,.24);drag(r.free.pts[1],.07,.17);drag(r.free.pts[2],.08,.18)}});
       }
+      if(a.twitch){ // it never quite stops
+        if(!a.asleep||a.holder)a.base=null;
+        else{a.base=a.base||a.pts.map(p=>p.clone());const t=performance.now()/1000+a.n*3.1,fit=Math.sin(t*2.3)+Math.sin(t*5.7)>.7?.04:.004;
+          a.pts.forEach((p,i)=>{if(i===HIP)return;p.copy(a.base[i]).add(V(rnd(-fit,fit),rnd(-fit,fit),rnd(-fit,fit)));a.old[i].copy(p)})}
+      }
       step_=dt;gaze(a,dt);draw(a);rollHead(a,dt);
+      if(a.twitch&&a.asleep&&!a.headOff&&Math.random()<dt*2)a.head.rotateZ(rnd(-.35,.35));
+      if(a.twist&&!a.headOff)a.head.quaternion.slerp(a.twist,a.state==='wring'?Math.min(1,a.wt/3):1);
+      if(a.twist)a.arms.forEach((r,i)=>{if(r.off)return;r.meshes[0].scale.y=a.pts[SH[i]].distanceTo(a.pts[EL[i]])/L;r.meshes[1].scale.y=a.pts[EL[i]].distanceTo(a.pts[WR[i]])/L}); // stretched, not snapped apart
+      if(a.flat){a.flat=Math.min(1,a.flat+dt*8);a.group.scale.y=1-.84*a.flat}
+      if(a.player){if(a.state==='walk'&&a.headQ&&!a.headOff)a.head.quaternion.copy(a.headQ)}
+      a.group.visible=a.state!=='gone'&&!(a.self&&alive(a));
     }
-    hands.forEach((k,i)=>hand(k,i,dt));punches(dt);scratches(dt);fall(dt);
+    if(area!=='hunt'||net.isMonster()){hands.forEach((k,i)=>hand(k,i,dt));punches(dt);scratches(dt);finishers(dt)}fall(dt);
     if(ac&&wanted.length)cook(wanted.pop());drawStrings(dt);chisel();bleed(dt);particles(dt);slither(dt);spread(dt);dry(dt);trickle(dt);
     backbone.m.count=bones;backbone.m.instanceMatrix.needsUpdate=true;
     sinew.m.count=used;sinew.m.instanceMatrix.needsUpdate=true;sinew.m.instanceColor.needsUpdate=true;
@@ -6809,7 +7098,60 @@ const folk=(()=>{
     if(best){carry.m.position.copy(playerHead).addScaledVector(ahead,1.1);if(lift(best,carry,HD))carried=best}
   });
   const hold=()=>{if(!carried)return;if(!carried.holder){carried=null;return}carry.m.position.copy(playerHead).addScaledVector(V(0,0,-1).applyQuaternion(cam.getWorldQuaternion(new THREE.Quaternion())),1.1)};
-  return{step:dt=>{hold();tugging(dt);step(dt)},halves,apes,behead,tear,goLimp,lift,drop,crowd};
+  // ---- players in a hunt are apes like any other, posed by the person, so everything that hurts an ape hurts them ----
+  let replaying=false;
+  const tellHurt=(a,type,extra)=>{if(a.player&&!replaying){const h=a.pts[HIP];net.hurt([type,a.player,h.x,h.y,h.z,a.hp,...extra])}};
+  function playerApe(id,colour){
+    let a=apes.find(b=>b.player===id);
+    if(!a){
+      a=makeApe(apes.length,true);a.player=id;a.back=1e9;
+      spawn(a);a.goal={x:0,z:0};a.group.visible=false;apes.push(a);
+    }
+    if(a.tone!==colour){a.tone=colour;a.clean.set(colour);a.coat.color.set(colour);a.soak=0;soak(a,0)}
+    return a;
+  }
+  const alive=a=>a.state==='walk'||a.state==='loose'||a.state==='rising';
+  function poseAs(a,head_,turn,left,right){
+    a.headQ=(a.headQ||new THREE.Quaternion()).copy(turn);
+    if(a.state!=='walk'||a.holder||a.rip)return;
+    const yaw=new THREE.Euler().setFromQuaternion(turn,'YXZ').y,q=new THREE.Quaternion().setFromAxisAngle(UP,yaw),P=a.pts,at=(x,y,z)=>V(x,y,z).applyQuaternion(q).add(head_);
+    a.x=head_.x;a.z=head_.z;a.yaw=yaw;
+    P[HD].copy(head_);P[HIP].copy(at(0,-.6,.1));
+    a.arms.forEach((r,i)=>{const side=i?1:-1;P[SH[i]].copy(at(side*.24,-.19,.04));const hand=(i?right:left).clone();P[EL[i]].copy(elbowOf(P[SH[i]],hand,V(side,.1,.7).applyQuaternion(q)));P[WR[i]].copy(hand)});
+    P.forEach((p,i)=>a.old[i].copy(p));
+  }
+  // do to our copy what the monster did to theirs
+  function replay(e,face){
+    const[type,id,x,y,z,hp,n,dx,dy,dz]=e,a=apes.find(b=>b.player===id);if(!a||a.state==='gone')return;
+    a.hp=hp; // the monster's count is the one that matters
+    const move=V(x,y,z).sub(a.pts[HIP]);a.pts.forEach((p,i)=>{p.add(move);a.old[i].copy(p)});a.x+=move.x;a.z+=move.z;
+    a.group.position.set(0,0,0);if(alive(a)){draw(a)}crowd.updateMatrixWorld(true);
+    const way=V(dx||0,dy||0,dz||0),was=form;replaying=true;
+    try{
+      if(type==='p')punched(a,way,n);
+      else if(type==='s')scratched(a,way,n);
+      else if(type==='t')tear(a,n===1?1:0,null,way);
+      else if(type==='b')behead(a,null,way);
+      else if(type==='m'){a.mouth=a.mouth||newMouth();a.mouthFrom=face||null;placeMouth(a);behead(a,a.mouth,way)}
+      else if(type==='d'){const K=a.skull;if(K&&K.held===a.mouth){K.held=null;K.grab=null;K.q0.copy(K.q);K.v.set(0,0,0)}}
+      else if(type==='c')crush(a);
+      else if(type==='w')wring(a,n);
+      else if(type==='x'){
+        const mid=a.pts[SH[0]].clone().add(a.pts[SH[1]]).multiplyScalar(.5),off=n===1?V(0,.3,0):V(Math.cos(a.yaw)*.3,0,-Math.sin(a.yaw)*.3);
+        const fist=p=>({m:{position:p,visible:false},grip:false,pad:null});
+        const one=fist(mid.clone().sub(off)),two=fist(mid.clone().add(off));
+        a.holder={k:one,i:HIP};a.rip={k:two,type:n===1?'tb':'lr',top:two,pad:null};split(a);
+      }
+    }finally{replaying=false}
+  }
+  function clearPlayers(){
+    for(let n=apes.length-1;n>=0;n--){const a=apes[n];if(!a.player)continue;
+      for(const h of track){if(h.hold===a)h.hold=null;if(h.grab&&h.grab.a===a)h.grab=null}
+      if(carried===a)carried=null;if(yank&&yank.a===a)yank=null;
+      a.holder=null;a.rip=null;tidy(a);a.state='gone';crowd.remove(a.group);apes.splice(n,1)}
+    for(let n=halves.length-1;n>=0;n--)if(halves[n].player){scrap(halves[n]);halves.splice(n,1)}
+  }
+  return{step:dt=>{hold();tugging(dt);step(dt)},halves,apes,behead,tear,goLimp,lift,drop,crowd,playerApe,poseAs,replay,clearPlayers,alive,wring};
 })();
 
 const lightStart=performance.now();bakeLight();const lightTook=performance.now()-lightStart;
